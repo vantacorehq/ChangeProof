@@ -2,12 +2,13 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from changeproof.runner import verify
+from changeproof.runner import ChangeProofError, _run_pytest, verify
 
 
 def run_git(root: Path, *args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=root, text=True, capture_output=True, check=True)
+    result = subprocess.run([ "git", *args ], cwd=root, text=True, capture_output=True, check=True)
     return result.stdout.strip()
 
 
@@ -36,6 +37,23 @@ class EndToEndTests(unittest.TestCase):
             self.assertEqual(report["summary"]["PROVEN"], 1)
             self.assertEqual(report["verdict"], "PROVEN")
             self.assertEqual(report["evidence"][0]["outcome"], "PROVEN")
+
+    def test_verify_rejects_non_positive_timeout(self):
+        with self.assertRaisesRegex(ChangeProofError, "positive number"):
+            verify(Path("."), "base", "head", timeout=0)
+
+    def test_timeout_with_byte_output_is_reported_cleanly(self):
+        timeout = subprocess.TimeoutExpired(
+            cmd=["pytest"],
+            timeout=1,
+            output=b"partial stdout",
+            stderr=b"partial stderr",
+        )
+        with patch("changeproof.runner.subprocess.run", side_effect=timeout):
+            with self.assertRaisesRegex(
+                ChangeProofError, "partial stdout.*partial stderr"
+            ):
+                _run_pytest(Path("."), ["pytest"], Path("report.xml"), 1)
 
 
 if __name__ == "__main__":

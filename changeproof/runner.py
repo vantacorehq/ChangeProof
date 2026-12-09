@@ -124,6 +124,19 @@ def _run_pytest(
     return result.returncode, output[-12000:]
 
 
+def determine_verdict(counts: dict[str, int], base_exit_code: int, head_exit_code: int) -> str:
+    """Require a clean candidate run before calling comparative evidence proven."""
+    baseline_is_comparable = base_exit_code in {0, 1}
+    candidate_is_clean = head_exit_code == 0
+    has_proof = counts.get("PROVEN", 0) > 0
+    has_blockers = counts.get("REGRESSION", 0) > 0 or counts.get("BROKEN", 0) > 0
+    return (
+        "PROVEN"
+        if has_proof and not has_blockers and baseline_is_comparable and candidate_is_clean
+        else "NEEDS_ATTENTION"
+    )
+
+
 def verify(
     root: Path,
     base: str,
@@ -169,6 +182,7 @@ def verify(
             key: sum(row.outcome == key for row in evidence)
             for key in ("PROVEN", "NOT_PROVEN", "BROKEN", "REGRESSION", "INCONCLUSIVE")
         }
+        verdict = determine_verdict(counts, base_code, head_code)
         return {
             "schema_version": 1,
             "base": base,
@@ -176,11 +190,7 @@ def verify(
             "changed_files": changed,
             "changed_test_files": sorted(test_paths),
             "summary": counts,
-            "verdict": (
-                "PROVEN"
-                if counts["PROVEN"] and not counts["REGRESSION"] and not counts["BROKEN"]
-                else "NEEDS_ATTENTION"
-            ),
+            "verdict": verdict,
             "runs": {
                 "base": {"exit_code": base_code, "tests": len(base_cases), "output": base_output},
                 "head": {"exit_code": head_code, "tests": len(head_cases), "output": head_output},

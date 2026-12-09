@@ -53,7 +53,7 @@ changeproof verify --base origin/main --format json --output changeproof-report.
 | `REGRESSION` | passes | fails | Candidate introduced a test failure |
 | `INCONCLUSIVE` | skipped/missing | any | Insufficient comparable evidence |
 
-The command exits `0` when at least one changed test is `PROVEN` and there are no `BROKEN` or `REGRESSION` results. It exits `1` when the report needs attention and `2` for an execution/configuration error.
+The command exits `0` only when at least one changed test is `PROVEN`, there are no `BROKEN` or `REGRESSION` results, the candidate suite exits cleanly, and the baseline exits with pytest's normal pass/fail status (`0` or `1`). A candidate suite with unrelated collection or execution failures cannot receive a `PROVEN` verdict. It exits `1` when the report needs attention and `2` for an execution/configuration error.
 
 ## Requirements
 

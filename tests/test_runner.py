@@ -4,12 +4,27 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from changeproof.runner import ChangeProofError, _run_pytest, verify
+from changeproof.runner import ChangeProofError, _run_pytest, determine_verdict, verify
 
 
 def run_git(root: Path, *args: str) -> str:
     result = subprocess.run([ "git", *args ], cwd=root, text=True, capture_output=True, check=True)
     return result.stdout.strip()
+
+
+class VerdictTests(unittest.TestCase):
+    def test_proof_requires_clean_candidate_suite(self):
+        counts = {"PROVEN": 1, "REGRESSION": 0, "BROKEN": 0}
+        self.assertEqual(determine_verdict(counts, 1, 0), "PROVEN")
+        self.assertEqual(determine_verdict(counts, 1, 1), "NEEDS_ATTENTION")
+
+    def test_baseline_internal_error_cannot_prove_change(self):
+        counts = {"PROVEN": 1, "REGRESSION": 0, "BROKEN": 0}
+        self.assertEqual(determine_verdict(counts, 3, 0), "NEEDS_ATTENTION")
+
+    def test_regression_or_broken_case_blocks_proof(self):
+        counts = {"PROVEN": 2, "REGRESSION": 1, "BROKEN": 0}
+        self.assertEqual(determine_verdict(counts, 1, 0), "NEEDS_ATTENTION")
 
 
 class EndToEndTests(unittest.TestCase):

@@ -76,7 +76,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements-test.txt
+      - run: python -m pip install pytest  # plus your project's test dependencies
       - uses: vantacorehq/ChangeProof@main
         with:
           base-ref: ${{ github.event.pull_request.base.sha }}

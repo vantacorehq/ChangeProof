@@ -7,6 +7,7 @@
 - Rejects empty or unmatched evidence instead of reporting an ambiguous result.
 - A PROVEN verdict now requires a clean candidate suite and a comparable baseline run.
 - CI now builds source and wheel distributions and smoke-tests the installed wheel.
+- Added a reusable composite GitHub Action for pull-request workflows.
 
 ## 0.1.0 — 2026-12-09
 

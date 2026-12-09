@@ -22,17 +22,38 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(classify("skipped", "passed")[0], "INCONCLUSIVE")
 
     def test_build_evidence_filters_changed_test_paths(self):
-        before = {"tests/test_api.py::test_create": JUnitCase("tests/test_api.py::test_create", "failed")}
-        after = {"tests/test_api.py::test_create": JUnitCase("tests/test_api.py::test_create", "passed")}
+        before = {
+            "tests/test_api.py::test_create": JUnitCase(
+                "tests/test_api.py::test_create", "failed"
+            )
+        }
+        after = {
+            "tests/test_api.py::test_create": JUnitCase(
+                "tests/test_api.py::test_create", "passed"
+            )
+        }
         rows = build_evidence(before, after, {"tests/test_api.py"})
-        self.assertEqual([r.outcome for r in rows], ["PROVEN"])
+        self.assertEqual([row.outcome for row in rows], ["PROVEN"])
 
     def test_missing_test_is_inconclusive(self):
-        before = {"tests/test_api.py::test_old": JUnitCase("tests/test_api.py::test_old", "failed")}
-        self.assertEqual(build_evidence(before, {}, {"tests/test_api.py"})[0].outcome, "INCONCLUSIVE")
+        before = {
+            "tests/test_api.py::test_old": JUnitCase(
+                "tests/test_api.py::test_old", "failed"
+            )
+        }
+        self.assertEqual(
+            build_evidence(before, {}, {"tests/test_api.py"})[0].outcome,
+            "INCONCLUSIVE",
+        )
 
     def test_parse_junit(self):
-        xml = '''<testsuite><testcase classname="tests.test_api" name="test_ok" time="0.2"/><testcase classname="tests.test_api" name="test_bad"><failure message="assertion failed"/></testcase><testcase classname="tests.test_api" name="test_skip"><skipped message="platform"/></testcase></testsuite>'''
+        xml = (
+            '<testsuite><testcase classname="tests.test_api" name="test_ok" time="0.2"/>'
+            '<testcase classname="tests.test_api" name="test_bad">'
+            '<failure message="assertion failed"/></testcase>'
+            '<testcase classname="tests.test_api" name="test_skip">'
+            '<skipped message="platform"/></testcase></testsuite>'
+        )
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.xml"
             path.write_text(xml, encoding="utf-8")
@@ -40,6 +61,25 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(parsed["tests.test_api::test_ok"].outcome, "passed")
         self.assertEqual(parsed["tests.test_api::test_bad"].outcome, "failed")
         self.assertEqual(parsed["tests.test_api::test_skip"].outcome, "skipped")
+
+    def test_malformed_junit_has_actionable_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.xml"
+            path.write_text("<testsuite><testcase>", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "JUnit report is malformed"):
+                parse_junit(path)
+
+    def test_non_finite_or_negative_duration_is_normalized(self):
+        xml = (
+            '<testsuite><testcase name="nan" time="nan"/>'
+            '<testcase name="negative" time="-1"/></testsuite>'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.xml"
+            path.write_text(xml, encoding="utf-8")
+            parsed = parse_junit(path)
+        self.assertEqual(parsed["nan"].duration, 0.0)
+        self.assertEqual(parsed["negative"].duration, 0.0)
 
 
 if __name__ == "__main__":

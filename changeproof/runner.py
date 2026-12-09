@@ -200,8 +200,8 @@ def render_markdown(report: dict) -> str:
         "",
         "| Proven | Not proven | Broken | Regression | Inconclusive |",
         "|---:|---:|---:|---:|---:|",
-        f"| {summary['PROVEN']} | {summary['NOT_PROVEN']} | {summary['BROKEN']} | "
-        f"{summary['REGRESSION']} | {summary['INCONCLUSIVE']} |",
+        (f"| {summary['PROVEN']} | {summary['NOT_PROVEN']} | {summary['BROKEN']} | "
+         f"{summary['REGRESSION']} | {summary['INCONCLUSIVE']} |"),
         "",
         "## Changed tests",
         "",
@@ -220,10 +220,10 @@ def render_markdown(report: dict) -> str:
     lines += [
         "## Run details",
         "",
-        f"- Base tests: {report['runs']['base']['tests']} "
-        f"(exit {report['runs']['base']['exit_code']})",
-        f"- Candidate tests: {report['runs']['head']['tests']} "
-        f"(exit {report['runs']['head']['exit_code']})",
+        (f"- Base tests: {report['runs']['base']['tests']} "
+         f"(exit {report['runs']['base']['exit_code']})"),
+        (f"- Candidate tests: {report['runs']['head']['tests']} "
+         f"(exit {report['runs']['head']['exit_code']})"),
         "",
         "## Interpretation",
         "",

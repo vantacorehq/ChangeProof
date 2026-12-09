@@ -7,6 +7,7 @@ from unittest.mock import patch
 from changeproof.runner import (
     ChangeProofError,
     _run_pytest,
+    changed_files,
     determine_verdict,
     resolve_commit,
     verify,
@@ -25,6 +26,29 @@ class RefResolutionTests(unittest.TestCase):
             run_git(root, "init", "-q")
             with self.assertRaises(ChangeProofError):
                 resolve_commit(root, "--help")
+
+
+class ChangedFilePathTests(unittest.TestCase):
+    def test_changed_files_preserves_spaces_and_newlines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_git(root, "init", "-q")
+            run_git(root, "config", "user.email", "test@example.invalid")
+            run_git(root, "config", "user.name", "ChangeProof test")
+            (root / "base.txt").write_text("base\\n", encoding="utf-8")
+            run_git(root, "add", "base.txt")
+            run_git(root, "commit", "-qm", "base")
+            base = run_git(root, "rev-parse", "HEAD")
+
+            odd_name = " tests/test_case\\nname.py "
+            odd_path = root / odd_name
+            odd_path.parent.mkdir(parents=True)
+            odd_path.write_text("def test_case():\\n    assert True\\n", encoding="utf-8")
+            run_git(root, "add", "-A")
+            run_git(root, "commit", "-qm", "add unusual test path")
+            head = run_git(root, "rev-parse", "HEAD")
+
+            self.assertEqual(changed_files(root, base, head), [odd_name])
 
 
 class VerdictTests(unittest.TestCase):

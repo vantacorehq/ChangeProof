@@ -55,6 +55,43 @@ changeproof verify --base origin/main --format json --output changeproof-report.
 
 The command exits `0` only when at least one changed test is `PROVEN`, there are no `BROKEN` or `REGRESSION` results, the candidate suite exits cleanly, and the baseline exits with pytest's normal pass/fail status (`0` or `1`). A candidate suite with unrelated collection or execution failures cannot receive a `PROVEN` verdict. It exits `1` when the report needs attention and `2` for an execution/configuration error.
 
+## GitHub Actions
+
+ChangeProof can run as a composite action in a pull-request workflow. Fetch full
+Git history and install the target project's test dependencies before invoking
+the action; ChangeProof deliberately does not guess or install project-specific
+dependencies.
+
+```yaml
+name: Change evidence
+on:
+  pull_request:
+jobs:
+  changeproof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-test.txt
+      - uses: vantacorehq/ChangeProof@main
+        with:
+          base-ref: ${{ github.event.pull_request.base.sha }}
+          head-ref: ${{ github.event.pull_request.head.sha }}
+          report-path: changeproof-report.md
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: changeproof-report
+          path: changeproof-report.md
+```
+
+The action fails the job when evidence needs attention. The generated Markdown
+report is available at the configured path and can be uploaded as an artifact.
+
 ## Requirements
 
 - Python 3.10+

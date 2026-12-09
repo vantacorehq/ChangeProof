@@ -1,102 +1,97 @@
+<div align="center">
+
 # ChangeProof
 
-**Evidence-driven regression verification for Git changes.**
+**Do your tests actually prove the change?**
 
-ChangeProof runs the same test command against two immutable Git revisions, compares the outcomes, and emits JSON and Markdown evidence. It is designed for code review and CI pipelines where a test result should be tied to exact source snapshots.
+A local Git + pytest tool that runs changed tests against the base code and the candidate code, then reports whether they distinguish the two.
 
-## Capabilities
+[![CI](https://github.com/vantacorehq/ChangeProof/actions/workflows/ci.yml/badge.svg)](https://github.com/vantacorehq/ChangeProof/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-64748b.svg)](LICENSE)
 
-- Resolve branches, tags, and commits to immutable commit IDs.
-- Export tracked source snapshots without changing the working tree.
-- Record Git tree IDs and SHA-256 hashes of source archives.
-- Summarize changed paths and line counts; hash the binary-capable patch.
-- Run one supplied test command independently on baseline and candidate.
-- Capture argv, exit codes, durations, stdout/stderr, timeouts, and output hashes.
-- Classify results as verified, regression, improvement, or inconclusive.
-- Produce machine-readable JSON and review-friendly Markdown reports.
+</div>
+
+## The problem
+
+A green test suite does not necessarily mean a change is protected. A newly added test can pass even when the old implementation is still present. ChangeProof checks that distinction instead of counting green checks.
+
+## Quick start
+
+```bash
+python -m pip install '.[dev]'
+git fetch origin
+changeproof verify --base origin/main
+```
+
+Or without installing the CLI:
+
+```bash
+python -m changeproof verify --base origin/main --format markdown
+```
+
+Write a machine-readable report:
+
+```bash
+changeproof verify --base origin/main --format json --output changeproof-report.json
+```
+
+## How it works
+
+1. Reads the Git diff between `BASE` and `HEAD`.
+2. Requires at least one changed test file (`test_*.py`, `*_test.py`, or a file under `tests/`).
+3. Exports both Git snapshots into temporary directories.
+4. Copies the candidate test suite and pytest configuration into the base snapshot, so the same candidate tests run against old and new production code.
+5. Runs pytest in both snapshots and parses JUnit XML by test case.
+6. Classifies comparable tests:
+
+| Result | Base code | Candidate code | Meaning |
+|---|---|---|---|
+| `PROVEN` | fails | passes | Test distinguishes the change |
+| `NOT_PROVEN` | passes | passes | Test does not demonstrate the change |
+| `BROKEN` | fails | fails | Test cannot prove the change yet |
+| `REGRESSION` | passes | fails | Candidate introduced a test failure |
+| `INCONCLUSIVE` | skipped/missing | any | Insufficient comparable evidence |
+
+The command exits `0` when at least one changed test is `PROVEN` and there are no `BROKEN` or `REGRESSION` results. It exits `1` when the report needs attention and `2` for an execution/configuration error.
 
 ## Requirements
 
 - Python 3.10+
-- Git on PATH
-- No runtime third-party dependencies
+- Git available on `PATH`
+- pytest and the project's test dependencies installed in the current Python environment
+- A base ref and candidate ref present locally (fetch remote refs first)
 
-## Install
+ChangeProof currently targets Python/pytest repositories. Both snapshots run with the same interpreter and installed environment; this keeps the tool small and makes the comparison reproducible within one environment.
 
-```bash
-python -m pip install .
-```
+## Important interpretation
 
-Development setup:
+`PROVEN` is comparative evidence, not a formal proof that the implementation is correct. Tests that depend on network services, clocks, randomness, external state, or machine-specific configuration may produce noisy results. Keep test fixtures deterministic and isolate external dependencies.
 
-```bash
-python -m pip install -e ".[dev]"
-python -m pytest
-```
+The base snapshot receives candidate test files and pytest configuration, but retains the base production code. This is the key comparison: **the new test must fail before the change and pass after it**.
 
-## Quick start
+## GitHub topics
 
-Run inside a Git repository:
+The repository is categorized with focused topics so developers searching for test engineering and Python tooling can find it:
 
-```bash
-changeproof verify \
-  --repo . \
-  --base origin/main \
-  --head HEAD \
-  --test "python -m pytest" \
-  --json artifacts/changeproof.json \
-  --markdown artifacts/changeproof.md
-```
+`python` `pytest` `testing` `test-quality` `regression-testing` `test-coverage` `mutation-testing` `git` `developer-tools` `software-quality` `continuous-integration` `quality-assurance` `test-automation` `cli` `test-engineering`
 
-The same command is available without installing the console entry point:
+These topics describe implemented functionality; ChangeProof does not claim AI, security scanning, or language support it does not provide. The canonical topic list is also stored in [`.github/topics`](.github/topics).
+
+## Development
 
 ```bash
-python -m changeproof.cli verify --base origin/main --head HEAD --test "python -m pytest"
+python -m pip install -e '.[dev]'
+python -m unittest discover -s tests -v
+ruff check .
 ```
 
-The test command is parsed into an argument vector and launched **without a shell**. Pipes, redirects, shell operators, variable expansion, and shell built-ins are not interpreted. Put multi-step test logic in an executable script.
+## Security and data handling
 
-## Verdicts
-
-| Verdict | Meaning |
-|---|---|
-| `verified` | The supplied command passed on both snapshots. |
-| `regression` | Baseline passed; candidate failed or timed out. |
-| `improvement` | Baseline failed or timed out; candidate passed. |
-| `inconclusive` | Both runs failed, so the comparison cannot isolate a change-related failure. |
-
-## CLI
-
-```text
-changeproof verify --base REV [--head REV] --test COMMAND
-                   [--repo PATH] [--timeout SECONDS]
-                   [--json PATH] [--markdown PATH]
-                   [--fail-on-regression]
-```
-
-- `--base`: required baseline revision.
-- `--head`: candidate revision; defaults to `HEAD`.
-- `--test`: required command string, split using Python's `shlex`.
-- `--timeout`: per-snapshot timeout from 1 to 86400 seconds; default 300.
-- `--fail-on-regression`: return exit code 1 for a detected regression.
-
-Exit codes: 0 for verified/improvement (and regression in default mode), 1 for strict regression, 2 for invalid input, execution/setup errors, or inconclusive comparison.
-
-## Evidence format
-
-Each report records resolved commits, tree IDs, source archive hashes, changed paths, line counts, patch digest, exact test argv, process results, output digests, generation timestamp, tool version, verdict, and interpretation limits.
-
-Raw test output is included in JSON for diagnosis. Review reports before sharing: test output may contain local paths, environment details, or secrets printed by the test suite.
-
-## Execution and security model
-
-ChangeProof executes the test command you provide. Treat repository code and test suites as executable, potentially untrusted code. Use a disposable container or CI runner with restricted credentials and network access when inspecting untrusted changes. ChangeProof does not create a sandbox or make hostile code safe.
-
-Snapshots contain tracked files from Git archives. Untracked files, submodule contents, Git LFS objects, and repository-specific build services are not reproduced. Symlinks and hard links in exported archives are rejected.
-
-## Scope and limitations
-
-ChangeProof compares the outcomes of a supplied command. It does not prove program correctness, test quality, security, or causation. A passing command only provides evidence for that command in the recorded environment. Matching output hashes do not prove that tests exercised changed behavior.
+- No network calls are made by ChangeProof itself.
+- Git snapshots are extracted into temporary directories and removed automatically.
+- Test commands execute project code. Run ChangeProof only on repositories and test suites you trust.
+- The tool does not upload source code, test output, or reports.
 
 ## License
 

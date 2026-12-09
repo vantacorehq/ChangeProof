@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import tarfile
 import tempfile
-from typing import Sequence
+from collections.abc import Sequence
+from pathlib import Path
 
 from .core import build_evidence, parse_junit
 
@@ -20,7 +21,7 @@ class ChangeProofError(RuntimeError):
 
 
 def git(root: Path, *args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=root, text=True, capture_output=True)
+    result = subprocess.run(["git", *args], cwd=root, text=True, capture_output=True, check=False)
     if result.returncode:
         detail = result.stderr.strip() or result.stdout.strip()
         raise ChangeProofError(f"git {' '.join(args)} failed: {detail}")
@@ -38,10 +39,9 @@ def changed_files(root: Path, base: str, head: str) -> list[str]:
 
 
 def _export(root: Path, ref: str, destination: Path) -> None:
-    archive = subprocess.run(["git", "archive", "--format=tar", ref], cwd=root, capture_output=True)
+    archive = subprocess.run(["git", "archive", "--format=tar", ref], cwd=root, capture_output=True, check=False)
     if archive.returncode:
         raise ChangeProofError(f"Cannot export {ref}: {archive.stderr.decode(errors='replace').strip()}")
-    import tarfile
     import io
     with tarfile.open(fileobj=io.BytesIO(archive.stdout), mode="r:") as tar:
         for member in tar.getmembers():
@@ -78,7 +78,7 @@ def _run_pytest(project: Path, command: Sequence[str], junit_path: Path, timeout
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
-        result = subprocess.run(args, cwd=project, text=True, capture_output=True, timeout=timeout, env=env)
+        result = subprocess.run(args, cwd=project, text=True, capture_output=True, timeout=timeout, env=env, check=False)
     except subprocess.TimeoutExpired as exc:
         output = (exc.stdout or "") + "\n" + (exc.stderr or "")
         raise ChangeProofError(f"pytest exceeded {timeout}s timeout: {output[-2000:]}") from exc

@@ -4,12 +4,27 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from changeproof.runner import ChangeProofError, _run_pytest, determine_verdict, verify
+from changeproof.runner import (
+    ChangeProofError,
+    _run_pytest,
+    determine_verdict,
+    resolve_commit,
+    verify,
+)
 
 
 def run_git(root: Path, *args: str) -> str:
     result = subprocess.run([ "git", *args ], cwd=root, text=True, capture_output=True, check=True)
     return result.stdout.strip()
+
+
+class RefResolutionTests(unittest.TestCase):
+    def test_resolve_commit_rejects_option_like_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_git(root, "init", "-q")
+            with self.assertRaises(ChangeProofError):
+                resolve_commit(root, "--help")
 
 
 class VerdictTests(unittest.TestCase):

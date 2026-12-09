@@ -28,6 +28,13 @@ def git(root: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
+def resolve_commit(root: Path, ref: str) -> str:
+    """Resolve a user-supplied ref to a commit before using it in Git commands."""
+    if not ref:
+        raise ChangeProofError("Git refs must not be empty.")
+    return git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
+
+
 def _is_test_file(path: str) -> bool:
     p = Path(path)
     return p.suffix == ".py" and (
@@ -149,7 +156,9 @@ def verify(
     root = root.resolve()
     if not (root / ".git").exists():
         raise ChangeProofError("Run ChangeProof inside a Git working tree.")
-    changed = changed_files(root, base, head)
+    base_commit = resolve_commit(root, base)
+    head_commit = resolve_commit(root, head)
+    changed = changed_files(root, base_commit, head_commit)
     test_paths = {p for p in changed if _is_test_file(p) and Path(p).name != "conftest.py"}
     if not test_paths:
         raise ChangeProofError(
@@ -163,8 +172,8 @@ def verify(
         base_dir, head_dir = temp / "base", temp / "head"
         base_dir.mkdir()
         head_dir.mkdir()
-        _export(root, base, base_dir)
-        _export(root, head, head_dir)
+        _export(root, base_commit, base_dir)
+        _export(root, head_commit, head_dir)
         _overlay_head_tests(head_dir, base_dir)
 
         base_xml, head_xml = temp / "base.xml", temp / "head.xml"
@@ -187,6 +196,8 @@ def verify(
             "schema_version": 1,
             "base": base,
             "head": head,
+            "base_commit": base_commit,
+            "head_commit": head_commit,
             "changed_files": changed,
             "changed_test_files": sorted(test_paths),
             "summary": counts,

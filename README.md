@@ -38,7 +38,7 @@ changeproof verify --base origin/main --format json --output changeproof-report.
 
 ## How it works
 
-1. Reads the Git diff between `BASE` and `HEAD`.
+1. Resolves both user-supplied refs to immutable commit IDs, then reads the Git diff between those commits. The report records both refs and resolved IDs.
 2. Requires at least one changed test file (`test_*.py`, `*_test.py`, or a file under `tests/`).
 3. Exports both Git snapshots into temporary directories.
 4. Copies the candidate test suite and pytest configuration into the base snapshot, so the same candidate tests run against old and new production code.

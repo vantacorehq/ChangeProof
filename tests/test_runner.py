@@ -53,7 +53,28 @@ class EndToEndTests(unittest.TestCase):
             self.assertEqual(report["verdict"], "PROVEN")
             self.assertEqual(report["evidence"][0]["outcome"], "PROVEN")
 
-    def test_verify_rejects_non_positive_timeout(self):
+
+    def test_verify_rejects_changed_test_file_with_no_collected_cases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_git(root, "init", "-q")
+            run_git(root, "config", "user.email", "test@example.invalid")
+            run_git(root, "config", "user.name", "ChangeProof test")
+            (root / "app.py").write_text("VALUE = 1\\n", encoding="utf-8")
+            run_git(root, "add", "app.py")
+            run_git(root, "commit", "-qm", "base")
+            base = run_git(root, "rev-parse", "HEAD")
+
+            (root / "tests").mkdir()
+            (root / "tests" / "test_helpers.py").write_text(
+                "HELPER_VALUE = 2\\n", encoding="utf-8"
+            )
+            run_git(root, "add", "tests/test_helpers.py")
+            run_git(root, "commit", "-qm", "add helper-only test module")
+
+            with self.assertRaisesRegex(ChangeProofError, "no comparable JUnit test cases"):
+                verify(root, base, "HEAD", "python -m pytest", 30)
+\n    def test_verify_rejects_non_positive_timeout(self):
         with self.assertRaisesRegex(ChangeProofError, "positive number"):
             verify(Path("."), "base", "head", timeout=0)
 

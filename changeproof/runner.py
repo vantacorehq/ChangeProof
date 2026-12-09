@@ -30,7 +30,12 @@ def git(root: Path, *args: str) -> str:
 
 def _is_test_file(path: str) -> bool:
     p = Path(path)
-    return p.suffix == ".py" and (p.name == "conftest.py" or p.name.startswith("test_") or p.name.endswith("_test.py") or "tests" in p.parts)
+    return p.suffix == ".py" and (
+        p.name == "conftest.py"
+        or p.name.startswith("test_")
+        or p.name.endswith("_test.py")
+        or "tests" in p.parts
+    )
 
 
 def changed_files(root: Path, base: str, head: str) -> list[str]:
@@ -39,17 +44,24 @@ def changed_files(root: Path, base: str, head: str) -> list[str]:
 
 
 def _export(root: Path, ref: str, destination: Path) -> None:
-    archive = subprocess.run(["git", "archive", "--format=tar", ref], cwd=root, capture_output=True, check=False)
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", ref], cwd=root, capture_output=True, check=False
+    )
     if archive.returncode:
-        raise ChangeProofError(f"Cannot export {ref}: {archive.stderr.decode(errors='replace').strip()}")
+        raise ChangeProofError(
+            f"Cannot export {ref}: {archive.stderr.decode(errors='replace').strip()}"
+        )
     import io
+
     with tarfile.open(fileobj=io.BytesIO(archive.stdout), mode="r:") as tar:
         for member in tar.getmembers():
             target = (destination / member.name).resolve()
             if not target.is_relative_to(destination.resolve()):
                 raise ChangeProofError(f"Unsafe path in Git archive: {member.name}")
             if not (member.isdir() or member.isfile()):
-                raise ChangeProofError(f"Git archive contains an unsupported link or special file: {member.name}")
+                raise ChangeProofError(
+                    f"Git archive contains an unsupported link or special file: {member.name}"
+                )
         if hasattr(tarfile, "data_filter"):
             tar.extractall(destination, filter="data")
         else:
@@ -67,33 +79,70 @@ def _overlay_head_tests(head_root: Path, baseline_root: Path) -> None:
             shutil.copy2(source, target)
 
 
-def _run_pytest(project: Path, command: Sequence[str], junit_path: Path, timeout: int) -> tuple[int, str]:
+def _decode_timeout_stream(stream: str | bytes | None) -> str:
+    if stream is None:
+        return ""
+    if isinstance(stream, bytes):
+        return stream.decode("utf-8", errors="replace")
+    return stream
+
+
+def _run_pytest(
+    project: Path, command: Sequence[str], junit_path: Path, timeout: int
+) -> tuple[int, str]:
     if not command:
         raise ChangeProofError("Test command is empty.")
     executable = Path(command[0]).name.lower()
-    is_pytest = executable in {"pytest", "py.test"} or (len(command) >= 3 and command[1:3] == ["-m", "pytest"])
+    is_pytest = executable in {"pytest", "py.test"} or (
+        len(command) >= 3 and command[1:3] == ["-m", "pytest"]
+    )
     if not is_pytest:
-        raise ChangeProofError("ChangeProof currently requires a pytest command so it can compare individual test outcomes.")
+        raise ChangeProofError(
+            "ChangeProof currently requires a pytest command so it can compare individual test outcomes."
+        )
     args = list(command) + [f"--junitxml={junit_path}", "-q"]
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
-        result = subprocess.run(args, cwd=project, text=True, capture_output=True, timeout=timeout, env=env, check=False)
+        result = subprocess.run(
+            args,
+            cwd=project,
+            text=True,
+            capture_output=True,
+            timeout=timeout,
+            env=env,
+            check=False,
+        )
     except subprocess.TimeoutExpired as exc:
-        output = (exc.stdout or "") + "\n" + (exc.stderr or "")
+        output = (
+            _decode_timeout_stream(exc.stdout)
+            + "\n"
+            + _decode_timeout_stream(exc.stderr)
+        ).strip()
         raise ChangeProofError(f"pytest exceeded {timeout}s timeout: {output[-2000:]}") from exc
     output = (result.stdout + "\n" + result.stderr).strip()
     return result.returncode, output[-12000:]
 
 
-def verify(root: Path, base: str, head: str, command_text: str = "python -m pytest", timeout: int = 180) -> dict:
+def verify(
+    root: Path,
+    base: str,
+    head: str,
+    command_text: str = "python -m pytest",
+    timeout: int = 180,
+) -> dict:
+    if timeout < 1:
+        raise ChangeProofError("Timeout must be a positive number of seconds.")
     root = root.resolve()
     if not (root / ".git").exists():
         raise ChangeProofError("Run ChangeProof inside a Git working tree.")
     changed = changed_files(root, base, head)
     test_paths = {p for p in changed if _is_test_file(p) and Path(p).name != "conftest.py"}
     if not test_paths:
-        raise ChangeProofError("No changed test files found in this range. Add or modify a test before asking ChangeProof to prove the change.")
+        raise ChangeProofError(
+            "No changed test files found in this range. Add or modify a test before asking "
+            "ChangeProof to prove the change."
+        )
 
     command = shlex.split(command_text)
     with tempfile.TemporaryDirectory(prefix="changeproof-") as tmp:
@@ -110,8 +159,10 @@ def verify(root: Path, base: str, head: str, command_text: str = "python -m pyte
         head_code, head_output = _run_pytest(head_dir, command, head_xml, timeout)
         base_cases, head_cases = parse_junit(base_xml), parse_junit(head_xml)
         evidence = build_evidence(base_cases, head_cases, test_paths)
-        counts = {key: sum(row.outcome == key for row in evidence)
-                  for key in ("PROVEN", "NOT_PROVEN", "BROKEN", "REGRESSION", "INCONCLUSIVE")}
+        counts = {
+            key: sum(row.outcome == key for row in evidence)
+            for key in ("PROVEN", "NOT_PROVEN", "BROKEN", "REGRESSION", "INCONCLUSIVE")
+        }
         return {
             "schema_version": 1,
             "base": base,
@@ -119,7 +170,11 @@ def verify(root: Path, base: str, head: str, command_text: str = "python -m pyte
             "changed_files": changed,
             "changed_test_files": sorted(test_paths),
             "summary": counts,
-            "verdict": "PROVEN" if counts["PROVEN"] and not counts["REGRESSION"] and not counts["BROKEN"] else "NEEDS_ATTENTION",
+            "verdict": (
+                "PROVEN"
+                if counts["PROVEN"] and not counts["REGRESSION"] and not counts["BROKEN"]
+                else "NEEDS_ATTENTION"
+            ),
             "runs": {
                 "base": {"exit_code": base_code, "tests": len(base_cases), "output": base_output},
                 "head": {"exit_code": head_code, "tests": len(head_cases), "output": head_output},
@@ -135,20 +190,46 @@ def verify(root: Path, base: str, head: str, command_text: str = "python -m pyte
 
 def render_markdown(report: dict) -> str:
     summary = report["summary"]
-    lines = ["# ChangeProof report", "", f"**Range:** `{report['base']}...{report['head']}`",
-             f"**Verdict:** **{report['verdict']}**", "", "## Evidence summary", "",
-             "| Proven | Not proven | Broken | Regression | Inconclusive |",
-             "|---:|---:|---:|---:|---:|",
-             f"| {summary['PROVEN']} | {summary['NOT_PROVEN']} | {summary['BROKEN']} | {summary['REGRESSION']} | {summary['INCONCLUSIVE']} |", "",
-             "## Changed tests", ""]
+    lines = [
+        "# ChangeProof report",
+        "",
+        f"**Range:** `{report['base']}...{report['head']}`",
+        f"**Verdict:** **{report['verdict']}**",
+        "",
+        "## Evidence summary",
+        "",
+        "| Proven | Not proven | Broken | Regression | Inconclusive |",
+        "|---:|---:|---:|---:|---:|",
+        f"| {summary['PROVEN']} | {summary['NOT_PROVEN']} | {summary['BROKEN']} | "
+        f"{summary['REGRESSION']} | {summary['INCONCLUSIVE']} |",
+        "",
+        "## Changed tests",
+        "",
+    ]
     for item in report["evidence"]:
-        lines += [f"### {item['outcome']}: `{item['nodeid']}`", "",
-                  f"Base: `{item['baseline']}` · Candidate: `{item['candidate']}`", "", item["explanation"], ""]
+        lines += [
+            f"### {item['outcome']}: `{item['nodeid']}`",
+            "",
+            f"Base: `{item['baseline']}` · Candidate: `{item['candidate']}`",
+            "",
+            item["explanation"],
+            "",
+        ]
     if not report["evidence"]:
         lines.append("No comparable test cases were reported for the changed test files.")
-    lines += ["## Run details", "", f"- Base tests: {report['runs']['base']['tests']} (exit {report['runs']['base']['exit_code']})",
-              f"- Candidate tests: {report['runs']['head']['tests']} (exit {report['runs']['head']['exit_code']})", "",
-              "## Interpretation", "", *[f"- {item}" for item in report["limitations"]], ""]
+    lines += [
+        "## Run details",
+        "",
+        f"- Base tests: {report['runs']['base']['tests']} "
+        f"(exit {report['runs']['base']['exit_code']})",
+        f"- Candidate tests: {report['runs']['head']['tests']} "
+        f"(exit {report['runs']['head']['exit_code']})",
+        "",
+        "## Interpretation",
+        "",
+        *[f"- {item}" for item in report["limitations"]],
+        "",
+    ]
     return "\n".join(lines)
 
 

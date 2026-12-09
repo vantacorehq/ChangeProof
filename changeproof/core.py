@@ -27,8 +27,17 @@ class Evidence:
         return asdict(self)
 
 
+def _local_name(tag: str) -> str:
+    """Return an XML local name, including for namespace-qualified JUnit."""
+    return tag.rsplit("}", 1)[-1]
+
+
+def _child(element: ET.Element, name: str) -> ET.Element | None:
+    return next((item for item in element if _local_name(item.tag) == name), None)
+
+
 def parse_junit(path: Path) -> dict[str, JUnitCase]:
-    """Read pytest/JUnit XML into a stable node-id keyed mapping."""
+    """Read JUnit XML into a stable node-id keyed mapping."""
     if not path.is_file():
         raise FileNotFoundError(f"JUnit report was not produced: {path}")
     try:
@@ -37,19 +46,24 @@ def parse_junit(path: Path) -> dict[str, JUnitCase]:
         raise ValueError(f"JUnit report is malformed: {path}: {exc}") from exc
 
     cases: dict[str, JUnitCase] = {}
-    for element in root.iter("testcase"):
+    for element in root.iter():
+        if _local_name(element.tag) != "testcase":
+            continue
         classname = element.attrib.get("classname", "")
         name = element.attrib.get("name", "<unnamed>")
         nodeid = f"{classname}::{name}" if classname else name
-        failure = element.find("failure")
-        error = element.find("error")
-        skipped = element.find("skipped")
+        failure = _child(element, "failure")
+        error = _child(element, "error")
+        skipped = _child(element, "skipped")
         if failure is not None:
-            outcome, detail = "failed", failure.attrib.get("message", "") or (failure.text or "").strip()
+            outcome = "failed"
+            detail = failure.attrib.get("message", "") or (failure.text or "").strip()
         elif error is not None:
-            outcome, detail = "error", error.attrib.get("message", "") or (error.text or "").strip()
+            outcome = "error"
+            detail = error.attrib.get("message", "") or (error.text or "").strip()
         elif skipped is not None:
-            outcome, detail = "skipped", skipped.attrib.get("message", "")
+            outcome = "skipped"
+            detail = skipped.attrib.get("message", "") or (skipped.text or "").strip()
         else:
             outcome, detail = "passed", ""
         try:
@@ -77,27 +91,40 @@ def classify(baseline: str, candidate: str) -> tuple[str, str]:
     return "INCONCLUSIVE", f"The outcomes ({baseline}, {candidate}) are not conclusive."
 
 
+def _matches_changed_test(nodeid: str, candidate_paths: set[str], unique_stems: set[str]) -> bool:
+    module = nodeid.split("::", 1)[0].replace("\\", "/")
+    dotted_module = module.replace("/", ".")
+    for candidate in candidate_paths:
+        normalized = candidate.replace("\\", "/")
+        module_name = Path(normalized).with_suffix("").as_posix().replace("/", ".")
+        if (
+            module == normalized
+            or module.endswith("/" + normalized)
+            or dotted_module == module_name
+            or dotted_module.startswith(module_name + ".")
+        ):
+            return True
+
+        # pytest may omit the tests/ package prefix from JUnit classname when
+        # the test directory is not a Python package. Only use the basename
+        # when it is unique among changed test files; never guess on collisions.
+        stem = Path(normalized).stem
+        if stem in unique_stems and (
+            dotted_module == stem or dotted_module.startswith(stem + ".")
+        ):
+            return True
+    return False
+
+
 def build_evidence(
     base: dict[str, JUnitCase], head: dict[str, JUnitCase], candidate_paths: set[str]
 ) -> list[Evidence]:
-    """Compare tests whose source files changed in the commit range."""
+    """Compare JUnit cases belonging to changed test files."""
+    stems = [Path(path).stem for path in candidate_paths]
+    unique_stems = {stem for stem in stems if stems.count(stem) == 1}
     rows: list[Evidence] = []
     for nodeid in sorted(set(base) | set(head)):
-        module = nodeid.split("::", 1)[0].replace("\\", "/")
-        # Some JUnit producers use a file path; pytest normally emits a dotted
-        # Python module (optionally followed by a test class), not a filesystem path.
-        matches = False
-        for candidate in candidate_paths:
-            module_name = Path(candidate).with_suffix("").as_posix().replace("/", ".")
-            if (
-                module == candidate
-                or module.endswith("/" + candidate)
-                or module == module_name
-                or module.startswith(module_name + ".")
-            ):
-                matches = True
-                break
-        if not matches:
+        if not _matches_changed_test(nodeid, candidate_paths, unique_stems):
             continue
         before = base.get(nodeid)
         after = head.get(nodeid)

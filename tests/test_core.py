@@ -23,23 +23,30 @@ class ClassificationTests(unittest.TestCase):
 
     def test_build_evidence_filters_changed_test_paths(self):
         before = {
-            "tests/test_api.py::test_create": JUnitCase(
-                "tests/test_api.py::test_create", "failed"
-            )
+            "tests.test_api::test_create": JUnitCase("tests.test_api::test_create", "failed")
         }
         after = {
-            "tests/test_api.py::test_create": JUnitCase(
-                "tests/test_api.py::test_create", "passed"
-            )
+            "tests.test_api::test_create": JUnitCase("tests.test_api::test_create", "passed")
         }
         rows = build_evidence(before, after, {"tests/test_api.py"})
         self.assertEqual([row.outcome for row in rows], ["PROVEN"])
 
+    def test_junit_without_tests_package_prefix_matches_unique_stem(self):
+        before = {"test_api::test_create": JUnitCase("test_api::test_create", "failed")}
+        after = {"test_api::test_create": JUnitCase("test_api::test_create", "passed")}
+        rows = build_evidence(before, after, {"tests/test_api.py"})
+        self.assertEqual([row.outcome for row in rows], ["PROVEN"])
+
+    def test_ambiguous_test_stems_are_not_guessed(self):
+        cases = {"test_api::test_create": JUnitCase("test_api::test_create", "failed")}
+        rows = build_evidence(
+            cases, cases, {"tests/unit/test_api.py", "tests/integration/test_api.py"}
+        )
+        self.assertEqual(rows, [])
+
     def test_missing_test_is_inconclusive(self):
         before = {
-            "tests/test_api.py::test_old": JUnitCase(
-                "tests/test_api.py::test_old", "failed"
-            )
+            "tests.test_api::test_old": JUnitCase("tests.test_api::test_old", "failed")
         }
         self.assertEqual(
             build_evidence(before, {}, {"tests/test_api.py"})[0].outcome,
@@ -61,6 +68,18 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(parsed["tests.test_api::test_ok"].outcome, "passed")
         self.assertEqual(parsed["tests.test_api::test_bad"].outcome, "failed")
         self.assertEqual(parsed["tests.test_api::test_skip"].outcome, "skipped")
+
+    def test_parse_namespaced_junit(self):
+        xml = (
+            '<testsuites xmlns="urn:junit">'
+            '<testsuite><testcase classname="test_api" name="test_ok"/>'
+            '</testsuite></testsuites>'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.xml"
+            path.write_text(xml, encoding="utf-8")
+            parsed = parse_junit(path)
+        self.assertEqual(parsed["test_api::test_ok"].outcome, "passed")
 
     def test_malformed_junit_has_actionable_error(self):
         with tempfile.TemporaryDirectory() as tmp:

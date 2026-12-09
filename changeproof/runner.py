@@ -159,6 +159,12 @@ def verify(
         head_code, head_output = _run_pytest(head_dir, command, head_xml, timeout)
         base_cases, head_cases = parse_junit(base_xml), parse_junit(head_xml)
         evidence = build_evidence(base_cases, head_cases, test_paths)
+        if not evidence:
+            rendered = ", ".join(sorted(test_paths))
+            raise ChangeProofError(
+                "Pytest produced no comparable JUnit test cases for changed test files: "
+                f"{rendered}. Check pytest collection and JUnit classname mapping."
+            )
         counts = {
             key: sum(row.outcome == key for row in evidence)
             for key in ("PROVEN", "NOT_PROVEN", "BROKEN", "REGRESSION", "INCONCLUSIVE")

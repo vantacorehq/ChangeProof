@@ -1,9 +1,9 @@
 """Core primitives for ChangeProof's test-evidence analysis."""
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
-from pathlib import Path
 import xml.etree.ElementTree as ET
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)

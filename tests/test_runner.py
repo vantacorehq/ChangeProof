@@ -51,7 +51,7 @@ class EndToEndTests(unittest.TestCase):
         )
         with patch("changeproof.runner.subprocess.run", side_effect=timeout):
             with self.assertRaisesRegex(
-                ChangeProofError, "partial stdout.*partial stderr"
+                ChangeProofError, "(?s)partial stdout.*partial stderr"
             ):
                 _run_pytest(Path("."), ["pytest"], Path("report.xml"), 1)
 

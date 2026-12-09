@@ -25,7 +25,7 @@ def git(root: Path, *args: str) -> str:
     if result.returncode:
         detail = result.stderr.strip() or result.stdout.strip()
         raise ChangeProofError(f"git {' '.join(args)} failed: {detail}")
-    return result.stdout.strip()
+    return result.stdout.rstrip("\n")
 
 
 def resolve_commit(root: Path, ref: str) -> str:
@@ -46,8 +46,8 @@ def _is_test_file(path: str) -> bool:
 
 
 def changed_files(root: Path, base: str, head: str) -> list[str]:
-    raw = git(root, "diff", "--name-only", "--diff-filter=ACMR", f"{base}...{head}")
-    return [line for line in raw.splitlines() if line]
+    raw = git(root, "diff", "--name-only", "--diff-filter=ACMR", "-z", f"{base}...{head}")
+    return [path for path in raw.split("\\0") if path]
 
 
 def _export(root: Path, ref: str, destination: Path) -> None:

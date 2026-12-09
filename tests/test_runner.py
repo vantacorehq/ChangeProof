@@ -69,6 +69,36 @@ class EndToEndTests(unittest.TestCase):
             self.assertEqual(report["evidence"][0]["outcome"], "PROVEN")
             self.assertEqual(report["base_commit"], base)
 
+    def test_candidate_test_fixtures_are_overlaid_into_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_git(root, "init", "-q")
+            run_git(root, "config", "user.email", "test@example.invalid")
+            run_git(root, "config", "user.name", "ChangeProof test")
+            (root / "app.py").write_text('def value():\n    return "old"\n', encoding="utf-8")
+            run_git(root, "add", "app.py")
+            run_git(root, "commit", "-qm", "base")
+            base = run_git(root, "rev-parse", "HEAD")
+
+            (root / "app.py").write_text('def value():\n    return "new"\n', encoding="utf-8")
+            fixture_dir = root / "tests" / "fixtures"
+            fixture_dir.mkdir(parents=True)
+            (fixture_dir / "expected.txt").write_text("new\n", encoding="utf-8")
+            (root / "tests" / "test_app.py").write_text(
+                "from pathlib import Path\nfrom app import value\n\n"
+                "def test_value():\n"
+                "    expected = (Path(__file__).parent / 'fixtures' / 'expected.txt')"
+                ".read_text().strip()\n"
+                "    assert value() == expected\n",
+                encoding="utf-8",
+            )
+            run_git(root, "add", "app.py", "tests")
+            run_git(root, "commit", "-qm", "fix value and add fixture-backed test")
+
+            report = verify(root, base, "HEAD", "python -m pytest", 30)
+            self.assertEqual(report["summary"]["PROVEN"], 1)
+            self.assertEqual(report["verdict"], "PROVEN")
+
     def test_verify_rejects_changed_test_file_with_no_collected_cases(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

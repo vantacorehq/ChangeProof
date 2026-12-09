@@ -80,7 +80,11 @@ def _overlay_head_tests(head_root: Path, baseline_root: Path) -> None:
         if not source.is_file():
             continue
         relative = source.relative_to(head_root)
-        if _is_test_file(relative.as_posix()) or relative.name in TEST_CONFIGS:
+        if (
+            "tests" in relative.parts
+            or _is_test_file(relative.as_posix())
+            or relative.name in TEST_CONFIGS
+        ):
             target = baseline_root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)

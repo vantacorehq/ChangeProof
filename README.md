@@ -41,7 +41,7 @@ changeproof verify --base origin/main --format json --output changeproof-report.
 1. Resolves both user-supplied refs to immutable commit IDs, then reads the Git diff between those commits. The report records both refs and resolved IDs.
 2. Requires at least one changed test file (`test_*.py`, `*_test.py`, or a file under `tests/`).
 3. Exports both Git snapshots into temporary directories.
-4. Copies the candidate test suite and pytest configuration into the base snapshot, so the same candidate tests run against old and new production code.
+4. Copies the complete candidate `tests/` tree (including fixture data), test modules, root/nested `conftest.py` files, and pytest configuration into the base snapshot, so the same candidate tests run against old and new production code.
 5. Runs pytest in both snapshots and parses JUnit XML by test case.
 6. Classifies comparable tests:
 

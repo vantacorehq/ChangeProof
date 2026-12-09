@@ -1,0 +1,46 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from changeproof.core import JUnitCase, build_evidence, classify, parse_junit
+
+
+class ClassificationTests(unittest.TestCase):
+    def test_proven(self):
+        self.assertEqual(classify("failed", "passed")[0], "PROVEN")
+
+    def test_not_proven(self):
+        self.assertEqual(classify("passed", "passed")[0], "NOT_PROVEN")
+
+    def test_regression(self):
+        self.assertEqual(classify("passed", "failed")[0], "REGRESSION")
+
+    def test_broken(self):
+        self.assertEqual(classify("failed", "failed")[0], "BROKEN")
+
+    def test_skipped_is_inconclusive(self):
+        self.assertEqual(classify("skipped", "passed")[0], "INCONCLUSIVE")
+
+    def test_build_evidence_filters_changed_test_paths(self):
+        before = {"tests/test_api.py::test_create": JUnitCase("tests/test_api.py::test_create", "failed")}
+        after = {"tests/test_api.py::test_create": JUnitCase("tests/test_api.py::test_create", "passed")}
+        rows = build_evidence(before, after, {"tests/test_api.py"})
+        self.assertEqual([r.outcome for r in rows], ["PROVEN"])
+
+    def test_missing_test_is_inconclusive(self):
+        before = {"tests/test_api.py::test_old": JUnitCase("tests/test_api.py::test_old", "failed")}
+        self.assertEqual(build_evidence(before, {}, {"tests/test_api.py"})[0].outcome, "INCONCLUSIVE")
+
+    def test_parse_junit(self):
+        xml = '''<testsuite><testcase classname="tests.test_api" name="test_ok" time="0.2"/><testcase classname="tests.test_api" name="test_bad"><failure message="assertion failed"/></testcase><testcase classname="tests.test_api" name="test_skip"><skipped message="platform"/></testcase></testsuite>'''
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.xml"
+            path.write_text(xml, encoding="utf-8")
+            parsed = parse_junit(path)
+        self.assertEqual(parsed["tests.test_api::test_ok"].outcome, "passed")
+        self.assertEqual(parsed["tests.test_api::test_bad"].outcome, "failed")
+        self.assertEqual(parsed["tests.test_api::test_skip"].outcome, "skipped")
+
+
+if __name__ == "__main__":
+    unittest.main()

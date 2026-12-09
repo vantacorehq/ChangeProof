@@ -1,11 +1,12 @@
-"""Git revision resolution, diff metadata, and safe source snapshots."""
+""""Git revision resolution, diff metadata, and safe source snapshots."""
 from __future__ import annotations
 import hashlib
 import io
+import shutil
 import subprocess
 import tarfile
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 class GitError(RuntimeError):
     """A Git operation failed or returned unsafe evidence."""
@@ -44,13 +45,30 @@ def make_snapshot(repo: Path, revision: str, destination: Path) -> Snapshot:
     root = destination.resolve()
     try:
         with tarfile.open(fileobj=io.BytesIO(p.stdout), mode="r:") as archive:
-            for item in archive.getmembers():
-                target = (destination / item.name).resolve()
-                if target != root and root not in target.parents:
+            members = archive.getmembers()
+            for item in members:
+                relative = PurePosixPath(item.name)
+                if relative.is_absolute() or ".." in relative.parts:
                     raise GitError(f"Unsafe archive path: {item.name}")
-                if item.issym() or item.islnk():
-                    raise GitError(f"Links are not supported in snapshots: {item.name}")
-            archive.extractall(destination, filter="data")
+                target = (destination / Path(*relative.parts)).resolve()
+                if target != root and root not in target.parents:
+                    raise GitError(f"Archive path escapes snapshot: {item.name}")
+                if item.issym() or item.islnk() or not (item.isdir() or item.isfile()):
+                    raise GitError(f"Unsupported archive entry: {item.name}")
+            # Manual extraction keeps this compatible with Python 3.10 and avoids
+            # tarfile's version-dependent extraction filters.
+            for item in members:
+                target = destination / Path(*PurePosixPath(item.name).parts)
+                if item.isdir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    source = archive.extractfile(item)
+                    if source is None:
+                        raise GitError(f"Could not read archive member: {item.name}")
+                    with source, target.open("wb") as output:
+                        shutil.copyfileobj(source, output)
+                    target.chmod(item.mode & 0o777)
     except (tarfile.TarError, OSError) as exc:
         raise GitError(f"Invalid Git archive: {exc}") from exc
     return Snapshot(commit, tree, hashlib.sha256(p.stdout).hexdigest(), destination)
@@ -60,7 +78,7 @@ def summarize_diff(repo: Path, base: str, head: str) -> dict:
     raw = git(repo, "diff", "--numstat", left, right)
     files, additions, deletions = [], 0, 0
     for line in raw.splitlines():
-        added, removed, name = line.split("\t", 2)
+        added, removed, name = line.split("\\t", 2)
         a, d = (None if added == "-" else int(added)), (None if removed == "-" else int(removed))
         additions += a or 0
         deletions += d or 0

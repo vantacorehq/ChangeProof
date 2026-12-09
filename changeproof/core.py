@@ -1,6 +1,7 @@
 """Core primitives for ChangeProof's test-evidence analysis."""
 from __future__ import annotations
 
+import math
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -30,7 +31,11 @@ def parse_junit(path: Path) -> dict[str, JUnitCase]:
     """Read pytest/JUnit XML into a stable node-id keyed mapping."""
     if not path.is_file():
         raise FileNotFoundError(f"JUnit report was not produced: {path}")
-    root = ET.parse(path).getroot()
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as exc:
+        raise ValueError(f"JUnit report is malformed: {path}: {exc}") from exc
+
     cases: dict[str, JUnitCase] = {}
     for element in root.iter("testcase"):
         classname = element.attrib.get("classname", "")
@@ -49,6 +54,8 @@ def parse_junit(path: Path) -> dict[str, JUnitCase]:
             outcome, detail = "passed", ""
         try:
             duration = float(element.attrib.get("time", "0"))
+            if not math.isfinite(duration) or duration < 0:
+                duration = 0.0
         except ValueError:
             duration = 0.0
         cases[nodeid] = JUnitCase(nodeid, outcome, duration, detail[:500])
@@ -70,7 +77,9 @@ def classify(baseline: str, candidate: str) -> tuple[str, str]:
     return "INCONCLUSIVE", f"The outcomes ({baseline}, {candidate}) are not conclusive."
 
 
-def build_evidence(base: dict[str, JUnitCase], head: dict[str, JUnitCase], candidate_paths: set[str]) -> list[Evidence]:
+def build_evidence(
+    base: dict[str, JUnitCase], head: dict[str, JUnitCase], candidate_paths: set[str]
+) -> list[Evidence]:
     """Compare tests whose source files changed in the commit range."""
     rows: list[Evidence] = []
     for nodeid in sorted(set(base) | set(head)):
@@ -80,7 +89,12 @@ def build_evidence(base: dict[str, JUnitCase], head: dict[str, JUnitCase], candi
         matches = False
         for candidate in candidate_paths:
             module_name = Path(candidate).with_suffix("").as_posix().replace("/", ".")
-            if module == candidate or module.endswith("/" + candidate) or module == module_name or module.startswith(module_name + "."):
+            if (
+                module == candidate
+                or module.endswith("/" + candidate)
+                or module == module_name
+                or module.startswith(module_name + ".")
+            ):
                 matches = True
                 break
         if not matches:
@@ -88,9 +102,15 @@ def build_evidence(base: dict[str, JUnitCase], head: dict[str, JUnitCase], candi
         before = base.get(nodeid)
         after = head.get(nodeid)
         if before is None or after is None:
-            rows.append(Evidence(nodeid, "INCONCLUSIVE", before.outcome if before else "missing",
-                                 after.outcome if after else "missing",
-                                 "The test exists in only one run; its identity could not be compared."))
+            rows.append(
+                Evidence(
+                    nodeid,
+                    "INCONCLUSIVE",
+                    before.outcome if before else "missing",
+                    after.outcome if after else "missing",
+                    "The test exists in only one run; its identity could not be compared.",
+                )
+            )
             continue
         outcome, explanation = classify(before.outcome, after.outcome)
         rows.append(Evidence(nodeid, outcome, before.outcome, after.outcome, explanation))

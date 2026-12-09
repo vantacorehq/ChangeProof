@@ -1,54 +1,57 @@
-"""ChangeProof command-line interface."""
 from __future__ import annotations
+
 import argparse
 import json
-import sys
-import tempfile
 from pathlib import Path
-from . import __version__
-from .git import GitError, make_snapshot, summarize_diff
-from .report import build_report, write_json, write_markdown
-from .runner import classify, run_tests
+import sys
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="changeproof", description="Compare test results across two Git revisions.")
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    sub = parser.add_subparsers(dest="action", required=True)
-    verify = sub.add_parser("verify", help="Run one test command against baseline and candidate snapshots.")
-    verify.add_argument("--repo", type=Path, default=Path.cwd())
-    verify.add_argument("--base", required=True)
-    verify.add_argument("--head", default="HEAD")
-    verify.add_argument("--test", required=True, help="Command parsed as argv; no shell expansion is performed.")
-    verify.add_argument("--timeout", type=int, default=300)
-    verify.add_argument("--json", type=Path, default=Path("changeproof-report.json"))
-    verify.add_argument("--markdown", type=Path, default=Path("changeproof-report.md"))
-    verify.add_argument("--fail-on-regression", action="store_true")
-    return parser
+from .runner import ChangeProofError, verify, write_report
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="changeproof", description="Check whether changed tests distinguish a code change from its base revision.")
+    p.add_argument("--version", action="version", version="%(prog)s 0.1.0")
+    sub = p.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("verify", help="run changed tests against base code and candidate code")
+    run.add_argument("--base", default="origin/main", help="base Git ref (default: origin/main)")
+    run.add_argument("--head", default="HEAD", help="candidate Git ref (default: HEAD)")
+    run.add_argument("--test-command", default="python -m pytest", help="pytest command (default: python -m pytest)")
+    run.add_argument("--timeout", type=int, default=180, help="timeout per test run in seconds")
+    run.add_argument("--format", choices=("text", "json", "markdown"), default="text")
+    run.add_argument("--output", type=Path, help="write report to this path")
+    return p
+
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    repo = args.repo.resolve()
+    args = parser().parse_args(argv)
+    if args.timeout < 1:
+        parser().error("--timeout must be positive")
     try:
-        diff = summarize_diff(repo, args.base, args.head)
-        with tempfile.TemporaryDirectory(prefix="changeproof-") as temp:
-            root = Path(temp)
-            before = make_snapshot(repo, args.base, root / "before")
-            after = make_snapshot(repo, args.head, root / "after")
-            old_tests = run_tests(args.test, before.path, args.timeout)
-            new_tests = run_tests(args.test, after.path, args.timeout)
-            verdict = classify(old_tests, new_tests)
-            report = build_report(str(repo), diff,
-                {"revision": before.revision, "tree": before.tree, "archive_sha256": before.archive_sha256},
-                {"revision": after.revision, "tree": after.tree, "archive_sha256": after.archive_sha256},
-                old_tests.to_dict(), new_tests.to_dict(), verdict)
-        write_json(report, args.json)
-        write_markdown(report, args.markdown)
-        print(json.dumps({"verdict": verdict, "json": str(args.json), "markdown": str(args.markdown)}, indent=2))
-        if args.fail_on_regression and verdict == "regression": return 1
-        return 2 if verdict == "inconclusive" else 0
-    except (GitError, OSError, ValueError) as exc:
+        report = verify(Path.cwd(), args.base, args.head, args.test_command, args.timeout)
+    except (ChangeProofError, FileNotFoundError, OSError, ValueError) as exc:
         print(f"changeproof: error: {exc}", file=sys.stderr)
         return 2
+    if args.output:
+        output = args.output
+        if args.format == "json" and output.suffix.lower() != ".json":
+            output = output.with_suffix(".json")
+        write_report(report, output)
+        print(f"Report written to {output}")
+    elif args.format == "json":
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    elif args.format == "markdown":
+        from .runner import render_markdown
+        print(render_markdown(report))
+    else:
+        summary = report["summary"]
+        print(f"ChangeProof · {report['base']}...{report['head']}")
+        print(f"Verdict: {report['verdict']}")
+        print("  " + "  ".join(f"{k}: {v}" for k, v in summary.items()))
+        for item in report["evidence"]:
+            print(f"{item['outcome']:13} {item['nodeid']}")
+            print(f"              {item['explanation']}")
+    return 0 if report["verdict"] == "PROVEN" else 1
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "changeproof"
-version = "0.1.0"
+version = "0.2.0"
 description = "Check whether changed tests distinguish a code change from its base revision."
 readme = "README.md"
 requires-python = ">=3.10"

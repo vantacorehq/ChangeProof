@@ -12,7 +12,7 @@ A local Git + pytest tool that runs changed tests against the base code and the 
 
 </div>
 
-## The problem
+Current version: `0.2.0`.\n\n## The problem
 
 A green test suite does not necessarily mean a change is protected. A newly added test can pass even when the old implementation is still present. ChangeProof checks that distinction instead of counting green checks.
 

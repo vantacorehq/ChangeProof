@@ -4,7 +4,7 @@ The repository metadata and GitHub topic list are maintained in this project. To
 
 ```bash
 gh auth login
-bash scripts/publish.sh v0.1.0
+bash scripts/publish.sh v0.2.0
 ```
 
 The default target is `vantacorehq/ChangeProof`. To publish under another owner or repository, set `CHANGEPROOF_REPO=owner/name`.

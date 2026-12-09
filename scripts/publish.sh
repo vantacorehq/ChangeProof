@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 REPO="${CHANGEPROOF_REPO:-vantacorehq/ChangeProof}"
-VERSION="${1:-v0.1.0}"
+VERSION="${1:-v0.2.0}"
 DESCRIPTION="Prove whether changed tests distinguish a code change from its base revision."
 TOPICS=(
   python pytest testing test-quality regression-testing test-coverage

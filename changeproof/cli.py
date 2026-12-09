@@ -10,7 +10,7 @@ from .runner import ChangeProofError, verify, write_report
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="changeproof", description="Check whether changed tests distinguish a code change from its base revision.")
-    p.add_argument("--version", action="version", version="%(prog)s 0.1.0")
+    p.add_argument("--version", action="version", version="%(prog)s 0.2.0")
     sub = p.add_subparsers(dest="command", required=True)
     run = sub.add_parser("verify", help="run changed tests against base code and candidate code")
     run.add_argument("--base", default="origin/main", help="base Git ref (default: origin/main)")

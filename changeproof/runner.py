@@ -47,7 +47,7 @@ def _is_test_file(path: str) -> bool:
 
 def changed_files(root: Path, base: str, head: str) -> list[str]:
     raw = git(root, "diff", "--name-only", "--diff-filter=ACMR", "-z", f"{base}...{head}")
-    return [path for path in raw.split("\\0") if path]
+    return [path for path in raw.split("\0") if path]
 
 
 def _export(root: Path, ref: str, destination: Path) -> None:

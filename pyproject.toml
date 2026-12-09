@@ -5,18 +5,40 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "changeproof"
 version = "0.1.0"
-description = "Verify Git changes with before/after tests and evidence reports."
+description = "Check whether changed tests distinguish a code change from its base revision."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
+authors = [{ name = "VantaCore" }]
+keywords = ["testing", "regression-testing", "pytest", "git", "test-quality", "test-coverage", "test-automation", "developer-tools", "quality-assurance", "test-engineering"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Testing",
+]
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "build>=1.2", "ruff>=0.6"]
 
 [project.scripts]
 changeproof = "changeproof.cli:main"
 
+[tool.setuptools.packages.find]
+include = ["changeproof*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

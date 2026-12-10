@@ -81,6 +81,16 @@ class ClassificationTests(unittest.TestCase):
             parsed = parse_junit(path)
         self.assertEqual(parsed["test_api::test_ok"].outcome, "passed")
 
+    def test_oversized_junit_is_rejected_before_xml_parsing(self):
+        from changeproof.core import MAX_JUNIT_BYTES
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "large.xml"
+            with path.open("wb") as report:
+                report.truncate(MAX_JUNIT_BYTES + 1)
+            with self.assertRaisesRegex(ValueError, "safety limit"):
+                parse_junit(path)
+
     def test_malformed_junit_has_actionable_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.xml"

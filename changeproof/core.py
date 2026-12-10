@@ -43,11 +43,8 @@ def parse_junit(path: Path) -> dict[str, JUnitCase]:
     """Read a bounded JUnit XML report into a stable node-id keyed mapping."""
     if not path.is_file():
         raise FileNotFoundError(f"JUnit report was not produced: {path}")
-    try:
-        with path.open("rb") as report:
-            payload = report.read(MAX_JUNIT_BYTES + 1)
-    except OSError:
-        raise
+    with path.open("rb") as report:
+        payload = report.read(MAX_JUNIT_BYTES + 1)
     if len(payload) > MAX_JUNIT_BYTES:
         raise ValueError(
             f"JUnit report exceeds the {MAX_JUNIT_BYTES}-byte safety limit: {path}"

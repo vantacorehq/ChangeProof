@@ -36,12 +36,24 @@ def _child(element: ET.Element, name: str) -> ET.Element | None:
     return next((item for item in element if _local_name(item.tag) == name), None)
 
 
+MAX_JUNIT_BYTES = 64 * 1024 * 1024
+
+
 def parse_junit(path: Path) -> dict[str, JUnitCase]:
-    """Read JUnit XML into a stable node-id keyed mapping."""
+    """Read a bounded JUnit XML report into a stable node-id keyed mapping."""
     if not path.is_file():
         raise FileNotFoundError(f"JUnit report was not produced: {path}")
     try:
-        root = ET.parse(path).getroot()
+        with path.open("rb") as report:
+            payload = report.read(MAX_JUNIT_BYTES + 1)
+    except OSError:
+        raise
+    if len(payload) > MAX_JUNIT_BYTES:
+        raise ValueError(
+            f"JUnit report exceeds the {MAX_JUNIT_BYTES}-byte safety limit: {path}"
+        )
+    try:
+        root = ET.fromstring(payload)
     except ET.ParseError as exc:
         raise ValueError(f"JUnit report is malformed: {path}: {exc}") from exc
 

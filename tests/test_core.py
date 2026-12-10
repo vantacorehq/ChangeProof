@@ -69,6 +69,18 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(parsed["tests.test_api::test_bad"].outcome, "failed")
         self.assertEqual(parsed["tests.test_api::test_skip"].outcome, "skipped")
 
+    def test_duplicate_junit_test_identity_is_rejected(self):
+        xml = (
+            '<testsuite><testcase classname="tests.test_api" name="test_same"/>'
+            '<testcase classname="tests.test_api" name="test_same"><failure/></testcase>'
+            '</testsuite>'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.xml"
+            path.write_text(xml, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate test identity"):
+                parse_junit(path)
+
     def test_parse_namespaced_junit(self):
         xml = (
             '<testsuites xmlns="urn:junit">'

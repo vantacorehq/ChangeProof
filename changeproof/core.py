@@ -61,6 +61,8 @@ def parse_junit(path: Path) -> dict[str, JUnitCase]:
         classname = element.attrib.get("classname", "")
         name = element.attrib.get("name", "<unnamed>")
         nodeid = f"{classname}::{name}" if classname else name
+        if nodeid in cases:
+            raise ValueError(f"JUnit report contains duplicate test identity: {nodeid}")
         failure = _child(element, "failure")
         error = _child(element, "error")
         skipped = _child(element, "skipped")

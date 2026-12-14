@@ -49,6 +49,8 @@ def parse_junit(path: Path) -> dict[str, JUnitCase]:
         raise ValueError(
             f"JUnit report exceeds the {MAX_JUNIT_BYTES}-byte safety limit: {path}"
         )
+    if b"<!DOCTYPE" in payload or b"<!ENTITY" in payload:
+        raise ValueError("JUnit report must not contain DTD or entity declarations")
     try:
         root = ET.fromstring(payload)
     except ET.ParseError as exc:

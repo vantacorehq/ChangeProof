@@ -103,6 +103,18 @@ class ClassificationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "safety limit"):
                 parse_junit(path)
 
+    def test_junit_rejects_dtd_and_entity_declarations(self):
+        xml = (
+            '<!DOCTYPE testsuite [<!ENTITY external SYSTEM "file:///etc/passwd">]>'
+            '<testsuite><testcase name="test_read"><failure>&external;</failure>'
+            '</testcase></testsuite>'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.xml"
+            path.write_text(xml, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must not contain DTD"):
+                parse_junit(path)
+
     def test_malformed_junit_has_actionable_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.xml"

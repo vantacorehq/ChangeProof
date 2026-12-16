@@ -130,15 +130,15 @@ class EndToEndTests(unittest.TestCase):
             run_git(root, "init", "-q")
             run_git(root, "config", "user.email", "test@example.invalid")
             run_git(root, "config", "user.name", "ChangeProof test")
-            (root / "app.py").write_text("def value():\\n    return 1\\n", encoding="utf-8")
+            (root / "app.py").write_text("def value():\n    return 1\n", encoding="utf-8")
             run_git(root, "add", "app.py")
             run_git(root, "commit", "-qm", "base")
             base = run_git(root, "rev-parse", "HEAD")
 
-            (root / "app.py").write_text("def value():\\n    return 2\\n", encoding="utf-8")
+            (root / "app.py").write_text("def value():\n    return 2\n", encoding="utf-8")
             (root / "tests").mkdir()
             (root / "tests" / "test_app.py").write_text(
-                "from app import value\\n\\ndef test_value():\\n    assert value() == 2\\n",
+                "from app import value\n\ndef test_value():\n    assert value() == 2\n",
                 encoding="utf-8",
             )
             run_git(root, "add", "app.py", "tests/test_app.py")

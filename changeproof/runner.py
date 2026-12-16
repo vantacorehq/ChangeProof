@@ -158,8 +158,10 @@ def verify(
     if timeout < 1:
         raise ChangeProofError("Timeout must be a positive number of seconds.")
     root = root.resolve()
-    if not (root / ".git").exists():
-        raise ChangeProofError("Run ChangeProof inside a Git working tree.")
+    try:
+        git(root, "rev-parse", "--show-toplevel")
+    except ChangeProofError as exc:
+        raise ChangeProofError("Run ChangeProof inside a Git working tree.") from exc
     base_commit = resolve_commit(root, base)
     head_commit = resolve_commit(root, head)
     changed = changed_files(root, base_commit, head_commit)

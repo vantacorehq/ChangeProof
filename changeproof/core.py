@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import xml.etree.ElementTree as ET
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -133,8 +134,8 @@ def build_evidence(
     base: dict[str, JUnitCase], head: dict[str, JUnitCase], candidate_paths: set[str]
 ) -> list[Evidence]:
     """Compare JUnit cases belonging to changed test files."""
-    stems = [Path(path).stem for path in candidate_paths]
-    unique_stems = {stem for stem in stems if stems.count(stem) == 1}
+    stem_counts = Counter(Path(path).stem for path in candidate_paths)
+    unique_stems = {stem for stem, count in stem_counts.items() if count == 1}
     rows: list[Evidence] = []
     for nodeid in sorted(set(base) | set(head)):
         if not _matches_changed_test(nodeid, candidate_paths, unique_stems):

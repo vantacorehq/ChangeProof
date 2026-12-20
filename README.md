@@ -1,5 +1,9 @@
 # ChangeProof
 
+
+<p align="center">
+  <img src="docs/architecture.svg" alt="Change verification pipeline" width="100%">
+</p>
 Comparative evidence that a changed test distinguishes the candidate implementation from its base revision.
 
 ChangeProof is a local Git and pytest tool. It runs candidate tests against both the base snapshot and the candidate snapshot, then reports whether the tests detect the change.

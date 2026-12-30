@@ -85,7 +85,7 @@ The action fails the job when evidence needs attention. The Markdown report can 
 
 `PROVEN` is comparative test evidence, not a formal proof of implementation correctness. Tests that depend on network services, clocks, randomness, external state, or machine-specific configuration can be noisy. Keep fixtures deterministic and isolate external dependencies.
 
-Both snapshots run with the same interpreter and installed environment. ChangeProof currently targets Python/pytest projects.
+Both snapshots run with the same interpreter and installed environment. ChangeProof currently targets Python/pytest projects. `bench_changeproof.py` measures bounded JUnit parsing over 5,000 cases and reports p50/p99 latency and p50 throughput; CI archives the Python 3.12 measurements.
 
 ## Development
 
@@ -93,6 +93,7 @@ Both snapshots run with the same interpreter and installed environment. ChangePr
 python -m pip install -e '.[dev]'
 python -m unittest discover -s tests -v
 ruff check .
+python bench_changeproof.py
 ```
 
 ## Security and data handling

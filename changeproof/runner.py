@@ -75,19 +75,41 @@ def _export(root: Path, ref: str, destination: Path) -> None:
             tar.extractall(destination)
 
 
+def _is_overlay_file(relative: Path) -> bool:
+    """Return whether a path belongs to the candidate test/configuration snapshot."""
+    return (
+        "tests" in relative.parts
+        or _is_test_file(relative.as_posix())
+        or relative.name in TEST_CONFIGS
+    )
+
+
 def _overlay_head_tests(head_root: Path, baseline_root: Path) -> None:
-    for source in head_root.rglob("*"):
-        if not source.is_file():
-            continue
-        relative = source.relative_to(head_root)
-        if (
-            "tests" in relative.parts
-            or _is_test_file(relative.as_posix())
-            or relative.name in TEST_CONFIGS
-        ):
-            target = baseline_root / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
+    """Make the baseline run the candidate's tests, fixtures and pytest configuration.
+
+    This is a mirror, not a one-way copy: files deleted by the candidate must not
+    survive in the baseline snapshot, otherwise the two runs execute different
+    test suites and the comparison can produce misleading evidence.
+    """
+    head_files = {
+        path.relative_to(head_root)
+        for path in head_root.rglob("*")
+        if path.is_file() and _is_overlay_file(path.relative_to(head_root))
+    }
+    baseline_files = {
+        path.relative_to(baseline_root)
+        for path in baseline_root.rglob("*")
+        if path.is_file() and _is_overlay_file(path.relative_to(baseline_root))
+    }
+
+    for relative in baseline_files - head_files:
+        (baseline_root / relative).unlink()
+
+    for relative in head_files:
+        source = head_root / relative
+        target = baseline_root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
 
 
 def _decode_timeout_stream(stream: str | bytes | None) -> str:
